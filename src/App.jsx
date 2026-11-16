@@ -340,6 +340,7 @@ const PASSOS_GUIA = [
   { emoji:"🏠", titulo:"Resumo", texto:[
     "O ecrã inicial mostra o saldo do mês, o que entrou, o que saiu e as contribuições de cada pessoa.",
     "\"Fechar mês\" guarda o período atual no histórico e começa um novo, sem perderes nada.",
+    "No topo tens o calendário da casa: toca num dia, adiciona um evento (ex: jantar) e toda a gente da casa vê e recebe aviso.",
     "Aqui também convidas e geres os membros da conta (ver o passo seguinte).",
   ]},
   { emoji:"👥", titulo:"Convidar mais pessoas", texto:[
@@ -455,6 +456,7 @@ export default function App() {
   }, [chaveGuia]);
   function fecharGuia() { setShowGuia(false); try { if (chaveGuia) localStorage.setItem(chaveGuia, "1"); } catch {} }
   const [toast, setToast] = useState(null);
+  const [eventos, setEventos] = useState([]);
 
   useEffect(() => {
     if (!toast) return;
@@ -503,7 +505,7 @@ export default function App() {
   async function loadAll(isFirstLoad = false) {
     if (!casaCodigo) return;
     setSyncing(true);
-    const [tr, br, gr, lr, sr, cr, dr, fr, qr, er, mr, kr, hr, pr] = await Promise.all([
+    const [tr, br, gr, lr, sr, cr, dr, fr, qr, er, mr, kr, hr, pr, evr] = await Promise.all([
       supabase.from("transacoes").select("*").eq("casa_codigo", casaCodigo).order("id", { ascending: false }),
       supabase.from("orcamentos").select("*").eq("casa_codigo", casaCodigo),
       supabase.from("metas").select("*").eq("casa_codigo", casaCodigo),
@@ -518,8 +520,9 @@ export default function App() {
       supabase.from("cartao_refeicao_mov").select("*").eq("casa_codigo", casaCodigo).order("id", { ascending: false }),
       supabase.from("quinta_historico").select("*").eq("casa_codigo", casaCodigo).order("id", { ascending: false }),
       supabase.from("precos_produtos").select("*").eq("casa_codigo", casaCodigo).order("data", { ascending: true }),
+      supabase.from("eventos").select("*").eq("casa_codigo", casaCodigo).order("data", { ascending: true }),
     ]);
-    const t = tr.data || [], b = br.data || [], g = gr.data || [], l = lr.data || [], s = sr.data || [], c = cr.data || [], d = dr.data || [], f = fr.data || [], q = qr.data || [], e = er.data || [], m = mr.data || [], k = kr.data || [], hq = hr.data || [], pc = pr.data || [];
+    const t = tr.data || [], b = br.data || [], g = gr.data || [], l = lr.data || [], s = sr.data || [], c = cr.data || [], d = dr.data || [], f = fr.data || [], q = qr.data || [], e = er.data || [], m = mr.data || [], k = kr.data || [], hq = hr.data || [], pc = pr.data || [], evs = evr.data || [];
 
     // Detect changes since last visit
     if (isFirstLoad) {
@@ -539,7 +542,7 @@ export default function App() {
 
     // Save last visit AFTER we've seen everything
     localStorage.setItem("ml_last_visit", new Date().toISOString());
-    setTxs(t); setBudgets(b); setGoals(g); setLista(l); setStock(s); setCustomProds(cpMap); setDesejos(d); setFixas(f); setListaQuinta(q); setEmprestimos(e); setFechos(m); setCartaoMov(k); setQuintaHistorico(hq); setPrecos(pc);
+    setTxs(t); setBudgets(b); setGoals(g); setLista(l); setStock(s); setCustomProds(cpMap); setDesejos(d); setFixas(f); setListaQuinta(q); setEmprestimos(e); setFechos(m); setCartaoMov(k); setQuintaHistorico(hq); setPrecos(pc); setEventos(evs);
     setLoading(false); setSyncing(false);
   }
 
@@ -548,7 +551,7 @@ export default function App() {
   // Ouve alterações feitas por outras pessoas da casa (ex: Luis adiciona, Ines vê logo)
   useEffect(() => {
     if (!casaCodigo) return;
-    const tabelas = ["transacoes", "orcamentos", "metas", "lista_compras", "stock_bebe", "custom_produtos", "desejos", "despesas_fixas", "produtos_quinta", "emprestimos", "fechos_mes", "cartao_refeicao_mov", "quinta_historico", "precos_produtos"];
+    const tabelas = ["transacoes", "orcamentos", "metas", "lista_compras", "stock_bebe", "custom_produtos", "desejos", "despesas_fixas", "produtos_quinta", "emprestimos", "fechos_mes", "cartao_refeicao_mov", "quinta_historico", "precos_produtos", "eventos"];
     const channel = supabase.channel(`casa-${casaCodigo}`);
     tabelas.forEach(tabela => {
       channel.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: `casa_codigo=eq.${casaCodigo}` }, () => loadAll(false));
@@ -779,7 +782,7 @@ export default function App() {
         {showGuia && <Guia onFechar={fecharGuia} />}
         {showForm && <TransacaoModal username={user.username} onClose={()=>setShowForm(false)} onSave={addTx} />}
         {editando && <TransacaoModal username={user.username} editing={editando} onClose={()=>setEditando(null)} onSave={patch=>updateTx(editando.id, patch)} />}
-        {tab==="Resumo" && <Resumo souDono={user.papel==="dono"} monthTxs={monthTxs} txs={txs} receitas={receitas} despesas={despesas} casaCodigo={casaCodigo} username={user.username} fechos={fechos} ultimoFecho={ultimoFecho} onFechar={fecharMes} fixas={fixas} />}
+        {tab==="Resumo" && <Resumo souDono={user.papel==="dono"} monthTxs={monthTxs} txs={txs} receitas={receitas} despesas={despesas} casaCodigo={casaCodigo} username={user.username} fechos={fechos} ultimoFecho={ultimoFecho} onFechar={fecharMes} fixas={fixas} eventos={eventos} onEventos={()=>loadAll(false)} />}
         {tab==="Transações" && <Transacoes txs={txs} onDelete={deleteTx} onEdit={setEditando} fechos={fechos} ultimoFecho={ultimoFecho} />}
         {tab==="Fixas" && <DespesasFixas fixas={fixas} onAdd={addFixa} onToggle={toggleFixa} onDelete={deleteFixa} />}
         {tab==="Empréstimos" && <Emprestimos emprestimos={emprestimos} setEmprestimos={setEmprestimos} casaCodigo={casaCodigo} username={user.username} onToast={setToast} />}
@@ -842,7 +845,124 @@ function TransacaoModal({ username, onClose, onSave, editing }) {
   );
 }
 
-function Resumo({ souDono, monthTxs, txs, receitas, despesas, casaCodigo, username, fechos, ultimoFecho, onFechar, fixas }) {
+function Calendario({ eventos, casaCodigo, username, onChanged }) {
+  const hoje = new Date();
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const [mes, setMes] = useState(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
+  const [sel, setSel] = useState(iso(hoje));
+  const [form, setForm] = useState(null); // {id?, titulo, hora, nota}
+  const [aGuardar, setAGuardar] = useState(false);
+  const hojeIso = iso(hoje);
+  const porDia = useMemo(() => {
+    const m = {};
+    (eventos||[]).forEach(e => { (m[e.data] = m[e.data] || []).push(e); });
+    Object.values(m).forEach(l => l.sort((a,b)=>(a.hora||"99").localeCompare(b.hora||"99")));
+    return m;
+  }, [eventos]);
+  const proximos = useMemo(() => (eventos||[]).filter(e => e.data >= hojeIso)
+    .sort((a,b)=>(a.data+(a.hora||"")).localeCompare(b.data+(b.hora||""))).slice(0,5), [eventos, hojeIso]);
+  const primeiro = new Date(mes.getFullYear(), mes.getMonth(), 1);
+  const offset = (primeiro.getDay() + 6) % 7; // semana a começar na segunda
+  const nDias = new Date(mes.getFullYear(), mes.getMonth()+1, 0).getDate();
+  const celulas = [...Array(offset).fill(null), ...Array.from({length:nDias}, (_,i)=>i+1)];
+  const fmtDia = (s) => { const [y,m,d] = s.split("-"); return `${d}/${m}`; };
+
+  async function guardar() {
+    const titulo = (form.titulo||"").trim();
+    if (!titulo) return;
+    setAGuardar(true);
+    const row = { titulo: titulo.slice(0,80), data: sel, hora: form.hora || null, nota: (form.nota||"").trim().slice(0,300) || null };
+    let error;
+    if (form.id) ({ error } = await supabase.from("eventos").update(row).eq("id", form.id));
+    else {
+      ({ error } = await supabase.from("eventos").insert({ ...row, casa_codigo: casaCodigo, criado_por: username }));
+      if (!error) chamarFuncao("notificar-evento", { titulo: row.titulo, data: row.data, hora: row.hora || "" });
+    }
+    setAGuardar(false);
+    if (error) { alert("Erro ao guardar: " + error.message); return; }
+    setForm(null); onChanged();
+  }
+  async function apagar(e) {
+    if (!window.confirm(`Apagar "${e.titulo}"?`)) return;
+    const { error } = await supabase.from("eventos").delete().eq("id", e.id);
+    if (error) { alert(error.message); return; }
+    onChanged();
+  }
+  const btn = { background:"none", border:`1px solid ${C.border}`, borderRadius:8, padding:"4px 10px", cursor:"pointer", color:C.text, fontSize:14 };
+  const inp = { width:"100%", padding:"10px 12px", borderRadius:10, border:`1.5px solid ${C.border}`, background:C.bg, color:C.text, fontSize:14, outline:"none", boxSizing:"border-box" };
+  const doDia = porDia[sel] || [];
+  return (
+    <Card>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
+        <button aria-label="Mês anterior" onClick={()=>setMes(new Date(mes.getFullYear(), mes.getMonth()-1, 1))} style={btn}>‹</button>
+        <strong style={{ fontSize:15, color:C.text }}>📅 {MESES[mes.getMonth()]} {mes.getFullYear()}</strong>
+        <button aria-label="Mês seguinte" onClick={()=>setMes(new Date(mes.getFullYear(), mes.getMonth()+1, 1))} style={btn}>›</button>
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:3, textAlign:"center" }}>
+        {["S","T","Q","Q","S","S","D"].map((l,i)=><span key={i} style={{ fontSize:11, color:C.muted, fontWeight:700 }}>{l}</span>)}
+        {celulas.map((d,i) => {
+          if (!d) return <span key={"v"+i} />;
+          const k = iso(new Date(mes.getFullYear(), mes.getMonth(), d));
+          const tem = porDia[k]?.length > 0, ehSel = k === sel, ehHoje = k === hojeIso;
+          return (
+            <button key={k} data-dia={k} onClick={()=>{ setSel(k); setForm(null); }}
+              style={{ position:"relative", padding:"8px 0", borderRadius:10, cursor:"pointer", fontSize:13, fontWeight:ehHoje?800:500,
+                border: ehHoje ? `1.5px solid ${C.primary}` : "1.5px solid transparent",
+                background: ehSel ? C.primary : "transparent", color: ehSel ? "#fff" : C.text }}>
+              {d}
+              {tem && <span style={{ position:"absolute", bottom:2, left:"50%", transform:"translateX(-50%)", width:5, height:5, borderRadius:99, background: ehSel ? "#fff" : C.accent }} />}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ marginTop:14, borderTop:`1px solid ${C.border}`, paddingTop:12 }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
+          <strong style={{ fontSize:13, color:C.text }}>Dia {fmtDia(sel)}</strong>
+          {!form && <button onClick={()=>setForm({ titulo:"", hora:"", nota:"" })} style={{ ...btn, background:C.primary, color:"#fff", border:"none", fontWeight:700, fontSize:13 }}>+ Evento</button>}
+        </div>
+        {doDia.length === 0 && !form && <p style={{ margin:0, fontSize:13, color:C.muted }}>Sem eventos neste dia.</p>}
+        {doDia.map(e => (
+          <div key={e.id} style={{ display:"flex", justifyContent:"space-between", gap:8, padding:"8px 0", borderBottom:`1px solid ${C.border}` }}>
+            <div style={{ minWidth:0 }}>
+              <div style={{ fontSize:14, fontWeight:700, color:C.text, wordBreak:"break-word" }}>{e.hora ? e.hora.slice(0,5)+" · " : ""}{e.titulo}</div>
+              {e.nota && <div style={{ fontSize:12, color:C.muted, wordBreak:"break-word" }}>{e.nota}</div>}
+              <div style={{ fontSize:11, color:C.muted }}>por {e.criado_por || "?"}</div>
+            </div>
+            <div style={{ display:"flex", gap:6, flexShrink:0 }}>
+              <button aria-label="Editar evento" onClick={()=>setForm({ id:e.id, titulo:e.titulo, hora:e.hora?e.hora.slice(0,5):"", nota:e.nota||"" })} style={btn}>✏️</button>
+              <button aria-label="Apagar evento" onClick={()=>apagar(e)} style={btn}>🗑️</button>
+            </div>
+          </div>
+        ))}
+        {form && (
+          <div style={{ display:"flex", flexDirection:"column", gap:8, marginTop:8 }}>
+            <input placeholder="O que vai acontecer? (ex: Jantar)" maxLength={80} value={form.titulo} onChange={e=>setForm({ ...form, titulo:e.target.value })} style={inp} />
+            <input type="time" aria-label="Hora" value={form.hora} onChange={e=>setForm({ ...form, hora:e.target.value })} style={inp} />
+            <input placeholder="Nota (opcional)" maxLength={300} value={form.nota} onChange={e=>setForm({ ...form, nota:e.target.value })} style={inp} />
+            <div style={{ display:"flex", gap:8 }}>
+              <button onClick={()=>setForm(null)} style={{ ...btn, flex:1, padding:"10px" }}>Cancelar</button>
+              <button onClick={guardar} disabled={aGuardar || !form.titulo.trim()} style={{ ...btn, flex:2, padding:"10px", background:C.primary, color:"#fff", border:"none", fontWeight:700, opacity:(aGuardar||!form.titulo.trim())?0.5:1 }}>{aGuardar ? "A guardar…" : "Guardar"}</button>
+            </div>
+          </div>
+        )}
+      </div>
+      {proximos.length > 0 && (
+        <div style={{ marginTop:14, borderTop:`1px solid ${C.border}`, paddingTop:12 }}>
+          <strong style={{ fontSize:13, color:C.text }}>Próximos eventos</strong>
+          {proximos.map(e => (
+            <div key={e.id} onClick={()=>{ const [y,m] = e.data.split("-"); setMes(new Date(+y, +m-1, 1)); setSel(e.data); setForm(null); }}
+              style={{ display:"flex", gap:10, padding:"6px 0", fontSize:13, color:C.text, cursor:"pointer" }}>
+              <span style={{ color:C.muted, minWidth:78 }}>{fmtDia(e.data)}{e.hora ? " "+e.hora.slice(0,5) : ""}</span>
+              <span style={{ fontWeight:600 }}>{e.titulo}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Resumo({ souDono, monthTxs, txs, receitas, despesas, casaCodigo, username, fechos, ultimoFecho, onFechar, fixas, eventos, onEventos }) {
   const saldo = receitas - despesas;
   const gastoCartao = useMemo(() => {
     const periodo = txs.filter(t => t.pago_cartao && (!ultimoFecho || new Date(t.created_at) > new Date(ultimoFecho.created_at)));
@@ -950,6 +1070,7 @@ function Resumo({ souDono, monthTxs, txs, receitas, despesas, casaCodigo, userna
 
   return (
     <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+      <Calendario eventos={eventos} casaCodigo={casaCodigo} username={username} onChanged={onEventos} />
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:8 }}>
         <p style={{ margin:0, fontSize:12, color:C.muted }}>
           {inicioLabel ? <>Período atual: desde <strong>{inicioLabel}</strong></> : <>Período atual: desde o início</>}
